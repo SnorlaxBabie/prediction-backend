@@ -19,7 +19,7 @@ CORS(app)
 # 2️⃣ Load Trained Model
 # ----------------------------------------------------------
 model = xgb.XGBRegressor()
-model.load_model("xgb_model_v2.json")  # Must match your trained model filename
+model.load_model("xgb_model_v3.json")  # Must match your trained model filename
 
 # ----------------------------------------------------------
 # 3️⃣ Dummy Weather Fetcher
@@ -197,5 +197,6 @@ def predict():
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port, debug=False)
+
 
 
