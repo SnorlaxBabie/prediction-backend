@@ -1,5 +1,5 @@
 # ==========================================================
-# 🌾 Mango Profit Prediction Backend (Final Fixed Version)
+# 🌾 Mango Profit Prediction Backend (Deterministic Version)
 # ==========================================================
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -7,6 +7,7 @@ import pandas as pd
 import numpy as np
 import xgboost as xgb
 from datetime import datetime
+import random
 import os
 
 # ----------------------------------------------------------
@@ -16,19 +17,30 @@ app = Flask(__name__)
 CORS(app)
 
 # ----------------------------------------------------------
-# 2️⃣ Load Trained Model
+# 2️⃣ Global Random Seed (for full reproducibility)
+# ----------------------------------------------------------
+np.random.seed(42)
+random.seed(42)
+
+# ----------------------------------------------------------
+# 3️⃣ Load Trained Model
 # ----------------------------------------------------------
 model = xgb.XGBRegressor()
 model.load_model("xgb_model_v3.json")  # Must match your trained model filename
 
 # ----------------------------------------------------------
-# 3️⃣ Dummy Weather Fetcher
+# 4️⃣ Deterministic Weather Data Generator
 # ----------------------------------------------------------
 def fetch_weather_data(induction_date, harvest_date, latitude=15.3491, longitude=119.9668):
+    # ✅ Deterministic seed based on input date range
+    seed_value = hash(f"{induction_date}_{harvest_date}") % (2**32 - 1)
+    np.random.seed(seed_value)
+
     induction_dt = pd.to_datetime(induction_date)
     harvest_dt = pd.to_datetime(harvest_date)
     dates = pd.date_range(start=induction_dt, end=harvest_dt)
 
+    # Synthetic but reproducible weather data
     df = pd.DataFrame({
         "date": dates,
         "max_temp": 32 + np.random.randn(len(dates)),
@@ -39,7 +51,7 @@ def fetch_weather_data(induction_date, harvest_date, latitude=15.3491, longitude
     return df
 
 # ----------------------------------------------------------
-# 4️⃣ Compute Weather Summary
+# 5️⃣ Compute Weather Summary
 # ----------------------------------------------------------
 def compute_weather_summary(induction_start, harvest_date, weather_df):
     try:
@@ -68,7 +80,7 @@ def compute_weather_summary(induction_start, harvest_date, weather_df):
     }
 
 # ----------------------------------------------------------
-# 5️⃣ Feature Order (exactly like model training)
+# 6️⃣ Feature Order (must match training order)
 # ----------------------------------------------------------
 BASE_FEATURES = [
     "induced_trees", "spraying_frequency", "labor_worker", "working_days",
@@ -79,7 +91,7 @@ BASE_FEATURES = [
 ]
 
 # ----------------------------------------------------------
-# 6️⃣ Preprocess Input
+# 7️⃣ Preprocess Input
 # ----------------------------------------------------------
 def preprocess_input(data, weather_df):
     def to_float_safe(x):
@@ -135,16 +147,15 @@ def preprocess_input(data, weather_df):
         "process_Palusot": proc_palusot
     }])
 
-    # Reindex and force rename to guarantee correct name
     X_input = X_input.reindex(columns=BASE_FEATURES)
     X_input.rename(columns={"process_Chemical_Induction": "process_Chemical Induction"}, inplace=True)
     X_input = X_input.astype(float)
 
-    print("✅ Final Columns:", list(X_input.columns))  # Debug check
+    print("✅ Final Columns:", list(X_input.columns))
     return X_input
 
 # ----------------------------------------------------------
-# 7️⃣ Routes
+# 8️⃣ Routes
 # ----------------------------------------------------------
 @app.route("/")
 def home():
@@ -162,9 +173,8 @@ def predict():
         weather_df = fetch_weather_data(induction_start, harvest_date)
 
         X_input = preprocess_input(data, weather_df)
-
-        # Force rename once more before prediction (absolute guarantee)
         X_input.rename(columns={"process_Chemical_Induction": "process_Chemical Induction"}, inplace=True)
+
         print("🚀 Columns sent to model:", list(X_input.columns))
 
         prediction = model.predict(X_input)
@@ -192,11 +202,8 @@ def predict():
         return jsonify({"error": str(e)}), 500
 
 # ----------------------------------------------------------
-# 8️⃣ Run Server
+# 9️⃣ Run Server
 # ----------------------------------------------------------
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port, debug=False)
-
-
-
